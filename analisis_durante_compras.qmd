@@ -1,0 +1,518 @@
+---
+title: "Análisis del comportamiento comprando"
+format: html
+editor: visual
+---
+
+```{r}
+library(tidyverse)
+library(mvnormtest)
+```
+
+## Visualización de las variables del dataset
+
+```{r}
+#Cargamos los datos en primer lugar
+datos <- read.csv("shopping_behavior_updated.csv")
+view(datos)
+```
+
+```{r}
+#Vemos el resumen de todas las variables
+summary(datos)
+```
+
+## Información de las variables discretas
+
+```{r}
+#En primer lugar, vamos a ver como están distribuidas las opiniones de todos los clientes
+summary(datos$Review.Rating)
+boxplot(datos$Review.Rating)
+```
+
+```{r}
+#En cuanto a las categorías, veremos cuantos artículos han sido vendidos de cada categoría.
+table(datos$Category)
+```
+
+```{r}
+#Vamos a ver cuantos hombres y mujeres han comprado
+
+# Guardamos la tabla de frecuencias en una variable
+frecuencias_genero <- table(datos$Gender)
+
+# Calculamos los porcentajes (redondeados a 1 decimal para que quede limpio)
+porcentajes <- round(100 * frecuencias_genero / sum(frecuencias_genero), 1)
+
+# Creamos las etiquetas uniendo el nombre del género, el porcentaje y el símbolo "%"
+etiquetas <- paste(names(frecuencias_genero), "-", porcentajes, "%")
+
+pie(frecuencias_genero, col = c('blue','red'), labels = etiquetas)
+#Como vemos los hombres están en una mayor proporción
+```
+
+```{r}
+# Comparar el gasto (PurAm) por Categoría
+str_glue("Resumen de los datos para gasto-categoría")
+tapply(datos$Purchase.Amount..USD., datos$Category, summary)
+#Podemos observar que la categoría con una media de precio mayor es Footwear (zapatería)
+
+# Visualizar si el gasto varía por Género
+boxplot(datos$Purchase.Amount..USD. ~ datos$Gender, 
+        main="Gasto por Género", col=c("pink", "lightblue"), xlab = "Género", ylab="Cantidad de dinero (USD)")
+
+str_glue("Resumen de los datos para gasto-genero")
+tapply(datos$Purchase.Amount..USD., datos$Gender, summary)
+#Vemos que los hombres suelen gastar una mayor cantidad de dinero
+```
+
+```{r}
+# Pasaremos a ver la relacion existente entre las distinas categorias de objetos y las distintas estaciones. Después examinaremos las diferencias entre los distintos artículos, viendo las diferencias entre las categorías y los precios de estos. Por último, veremos cuantas compras se han realizado en cada época del año para posteriormente concluir si existe relación entre los precios de las distintas prendas de ropa más presentes en cada estación y las compras realizadas para poder ver la diferencia de compras por cada estación y a que se debe.
+
+str_glue("ESTACIONES-CATEGORIAS")
+#Crearemos una tabla 
+tabla_estacion <- table(datos$Season, datos$Category)
+tabla_estacion
+
+# Verlo en proporciones (porcentajes por fila)
+prop.table(tabla_estacion, 1) * 100
+
+# Visualización con barras apiladas
+ggplot(datos, aes(x = Season, fill = Category)) +
+  geom_bar(position = "fill") +
+  labs(title = "Proporción de Categorías por Estación", y = "Proporción")
+```
+
+```{r}
+#Veremos ahora como son las proporciones de cada articulo con su estacion
+str_glue("ESTACIONES-ARTICULOS")
+tabla_art_est <- table(datos$Season, datos$Item.Purchased) #Creamos la tabla
+df_art_est <- data.frame(tabla_art_est) #Convertimos la tabla en un dataframe para mayor facilidad a la hora de extraer información
+colnames(df_art_est) <- c('Season','Item.Purchased','Freq') #Renombramos las columnas que hemos creado
+
+#Ahora pasaremos a buscar los artículos más comprados durante cada estación. Esto sería bastante óptimo para la tienda para maximizar el beneficio de venta poniendo dichos artículos más visibles sabiendo de antemano que estos tienen el mayor número de ventas durante ese periodo.
+str_glue("Artículo más vendido en Invierno:")
+art_inv <- df_art_est[df_art_est$Season == 'Winter',]
+art_top_invierno <- art_inv$Item.Purchased[which.max(art_inv$Freq)]
+cat(as.character(art_top_invierno))
+str_glue("")
+
+str_glue("Artículo más vendido en Otoño:")
+art_oto <- df_art_est[df_art_est$Season == 'Fall',]
+art_top_otono <- art_oto$Item.Purchased[which.max(art_oto$Freq)]
+cat(as.character(art_top_otono))
+str_glue("")
+
+str_glue("Artículo más vendido en Verano:")
+art_ver <- df_art_est[df_art_est$Season == 'Summer',]
+art_top_verano <- art_ver$Item.Purchased[which.max(art_ver$Freq)]
+cat(as.character(art_top_verano))
+str_glue("")
+
+str_glue("Artículo más vendido en Primavera:")
+art_pri <- df_art_est[df_art_est$Season == 'Spring',]
+art_top_primav <- art_pri$Item.Purchased[which.max(art_pri$Freq)]
+cat(as.character(art_top_primav))
+```
+
+```{r}
+tabla_genero_estacion <- table(datos$Gender, datos$Season, datos$Item.Purchased)
+df_gen_est <- data.frame(tabla_genero_estacion)
+colnames(df_gen_est) <- c('Gender','Season','Item.Purchased','Freq')
+#Vamos a ver que la proporción de ambos géneros que han comprado los artículos más vendidos
+
+#Gafas en invierno
+art_inv_male <- df_gen_est[df_gen_est$Season == 'Winter',]
+art_inv_male[art_inv_male$Item.Purchased == "Sunglasses",]
+
+#Chaqueta en otoño
+art_oto_male <- df_gen_est[df_gen_est$Season == 'Fall',]
+art_oto_male[art_oto_male$Item.Purchased == "Jacket",]
+
+#Pantalones en verano
+art_ver_male <- df_gen_est[df_gen_est$Season == 'Summer',]
+art_ver_male[art_ver_male$Item.Purchased == "Pants",]
+
+#Sueter en primavera
+art_pri_male <- df_gen_est[df_gen_est$Season == 'Fall',]
+art_pri_male[art_pri_male$Item.Purchased == "Sweater",]
+```
+
+## Cálculo de los momentos
+
+```{r}
+#Nosotros vamos a seleccionar estas variables y vamos a analizar las mismas buscando patrones entre ellas 
+subdata <- datos[,c(2, 6, 11, 14)]
+names(subdata) <- c("Age", "PurAm", "Review", "PrePurc")
+view(subdata)
+```
+
+```{r}
+#Podemos en primer lugar centrarnos en variables solas como podría ser ver como estan distribuidas las edades de los compradores
+hist(subdata$Age, probability = TRUE, main = "Histograma de las edades de los compradores", xlab = "Edad")
+curve(dnorm(x, mean(subdata$Age), sd(subdata$Edad)), add = T, col = "red")
+
+boxplot(subdata$Age)
+```
+
+```{r}
+plot(subdata, pch = 20, cex = 0.8)
+```
+
+```{r}
+#Para calcular las medias de cada una de las columnas hacemos:
+mu <- colMeans(subdata)
+#Para calcular las matrices de covarancias y correlaciones empleamos:
+str_glue('Matrices de covarancias:')
+cov(subdata)
+str_glue('Matrices de correlaciones:')
+M <- cor(subdata)
+M
+```
+
+## Detección de valores atípicos
+
+Para ello utilizaremos la distancia de Mahalanobis
+
+```{r}
+# Cálculo de Distancias de Mahalanobis
+md <- mahalanobis(subdata, colMeans(subdata), cov(subdata))
+
+# Identificación del individuo más raro
+id_raro <- which.max(md)
+cat("El cliente más atípico es el índice:", id_raro, "con distancia:", max(md), "\n")
+subdata[id_raro, ]
+#Este tiene 70 años, la cantidad de dinero gastada en la compra fue de 95 euros, dió un 5/5 en la reseña y había realizado 3 compras anteriormente.
+```
+
+```{r}
+# Gráfica de Mahalanobis
+plot(md,
+     ylab = "Distancia de Mahalanobis",
+     xlab = "Índice del Cliente",
+     main = "Identificación Visual del Cliente Más Atípico",
+     pch = 20,
+     cex = 0.8) #Desvanecemos un poco el color
+
+
+val_raro <- md[id_raro]
+
+# Dibujamos un punto destacado justo encima
+points(x = id_raro, y = val_raro,
+       col = "blue", cex = 1)
+
+# Añadimos la etiqueta de texto
+text(x = id_raro, y = val_raro,
+     labels = paste("Cliente Raro (#", id_raro,") (D=", round(val_raro,2),")"),
+     pos = 2, #Utilizamos este comando para ajustar el texto a la posicón del punto
+     col = "blue") # Color rojo oscuro y negrita
+```
+
+## Test de Normalidad
+
+```{r}
+mshapiro.test(t(subdata))
+```
+
+## Análisis de las componentes principales (PCA)
+
+```{r}
+PCA <- princomp(subdata, cor = TRUE)
+#Para que aparezcan las características principales haremos 
+summary(PCA, loadings = T)
+```
+
+```{r}
+plot(eigen(cor(subdata))$values, type = 'l', ylab = 'valores propios')
+```
+
+Como podemos observar en el gráfico del codo, el punto de inflexión se encuentra en la tercera componente por lo que cogeremos las 2 primeras componentes
+
+```{r}
+PCA$loadings -> L #Cargamos los loadings en L
+
+#Mostramos el vector propio de la primera y segunda componente:
+str_glue("Primera componente")
+L[,1]
+str_glue("Segunda componente")
+L[,2]
+#En cuanto a la primera componente en base a los valores propios podemos decir que Y1 son compradores de mayor edad con una gran cantidad de compras previas que tienen montos de compra menores y calificaciones negativas por lo general.
+#En el caso de Y2, estos son personas que gastaron gran cantidad de dinero, tienen un gran historial de compra, dejaron mejores reseñas pero la edad es media tendiendo a mayor
+```
+
+Tenemos entonces que:
+
+```{r}
+z <- scale(subdata)
+
+y1 <- L[1,1]*z[,1] + L[2,1]*z[,2] + L[3,1]*z[,3] + L[4,1]*z[,4]
+#Esto sería el valor de y1 para cada una de las instancias que tenemos. Por ejemplo, para las tres primeras instancias tenemos:
+y1[1:3]
+
+y2 <- L[1,2]*z[,1] + L[2,2]*z[,2] + L[3,2]*z[,3] + L[4,2]*z[,4]
+y2[1:3]
+
+#Si quisieramos buscar el cliente que más se asemeja a y1, hacemos:
+which.max(y1)
+y1[3253] #Viendo que se trata del cliente 3253
+```
+
+```{r}
+biplot(PCA, pc.biplot = TRUE, cex = 0.3, main = "Biplot con clientes Destacados")
+#Como tenemos demasiados compradores el gráfica no queda muy claro
+subdata[which.max(subdata$Age),]
+subdata[which.max(subdata$PrePurc),]
+```
+
+```{r}
+S <- PCA$scores #Guardaremos las puntuaciones en la variable S
+#Con esto pasaremos a sacar las saturaciones, lo que nos indicará la información que tiene cada una de las variables (en tanto por 1)
+SAT <- cor(subdata, S)
+str_glue("Matriz de saturaciones: ")
+SAT
+#Con esto podemos sacar la comunalidad, que en el caso de que decidamos utilizar las dos primeras variables tendríamos que:
+COM2 <- SAT[,1]^2 + SAT[,2]^2
+str_glue("Comunalidad")
+COM2
+#Observamos que la variable con mayor comunalidad es PreviousPurchase (compras realizadas anteriormente), lo que significa que es la variable mejor representada
+```
+
+Como sugerencia al negocio de ventas, en base a los resultados obtenidos a partir de nuestro PCA, tendría una gran rentabilidad para las ganancias del mismo investigar por qué el grupo 1 (clientes mayores con muchas compras previas, pero que gastan poco y dejan reseñas negativas) está descontento a pesar de comprar en numerosas ocasiones.
+
+# **Análisis cluster**
+
+```{r}
+#Antes de empezar con el análisis cluster vamos a estandarizar los datos dado que estos tienen medidas distintas como podemos ver si hacemos una caja de bigotes de los datos
+boxplot(subdata)
+subdata_est <- as.data.frame(scale(subdata))
+head(subdata_est)
+```
+
+```{r}
+#Para agrupar los distintos compradores lo que realizaremos será meter cada persona en un grupo con otras que tengan un mismo o parecido comportamiento de compra.
+#En primer lugar, vamos a ver cuantos grupos debemos hacer para que las distancias entre los pertenecientes a un grupo y su centroide sean mínimas
+library(NbClust)
+NbClust(subdata_est, method='complete',index='all')$Best.nc
+#Tras ejecutar el comando, 6 recomiendan utilizar dos grupos y 6 proponen utilizar tres grupos. Para tener un análisis más exhaustivo, vamos a examinar las dos opciones
+```
+
+```{r}
+#Fijaremos una semilla para que nos salga siempre un mismo resultado
+set.seed(123)
+
+#En primer lugar, vamos a agrupar todos los compradores en dos grupos
+CA1 <-kmeans(subdata_est, centers = 2, nstar= 10)
+CA1
+#Vemos que el primer centroide recoge los compradores que tienen una edad un poco mayor que el segundo grupo; los del segundo grupo se han gastado una cantidad de dinero mucho mayor que los del primero, quienes han hecho compras de costo bastante bajo; en caso de las reseñas, las del segundo grupo han dejado una opinión un poco más positiva que en el primer grupo; y por último, los del segundo grupo han hecho mayor número de compras que en el pimero.
+
+#Por tanto, tenemos que el primer grupo se trata de personas de edad media y un poco más mayor que el segundo grupo, quienes han gastado muy poco dinero en su última compra, han puesto opiniones medias tirando para abajo y habían realizado menos compras que en el segundo grupo.
+#En cambio, el segundo grupo se trata de personas con una edad un poco menor que el primer grupo, que se han gastado bastante dinero en su última compra, han dejado opiniones más positivas y están por la media de las compras previas, tirando para más de la media.
+```
+
+```{r}
+#Para guardar los centros haremos.
+C1 <- CA1$centers[1,]
+C2 <- CA1$centers[2,]
+
+plot(subdata_est[,1:2],col=CA1$cluster,pch=20)
+points(C1[1],C1[2],col='green')
+text(C1[1],C1[2]+0.2,'C1',col='green')
+points(C2[1],C2[2],col='green')
+text(C2[1],C2[2]+0.2,'C2',col='green')
+plot(subdata_est[,3:4],col=CA1$cluster,pch=20)
+points(C1[3],C1[4],col='green')
+text(C1[3],C1[4]+0.2,'C1',col='green')
+points(C2[3],C2[4],col='green')
+text(C2[3],C2[4]+0.2,'C2',col='green')
+```
+
+```{r}
+#También podremos hacer otro gráfico para diferenciar los compradores fieles de alto valor(grupo 1) y los compradores ocasionales insatisfechos(grupo 2).
+library(cluster)
+clusplot(subdata_est,CA1$cluster,color=T,shade=T,labels=2,cex=0.5,lines=0, main = "Clusplot 2 clústeres")
+#Como vemos, no se diferencian claramente ambos grupos.
+```
+
+```{r}
+#Para ver cuanto se reduce la variabilidad utilizando 2 grupos hacemos:
+1 - CA1$tot.withinss/CA1$totss
+```
+
+Como conclusión de examinar sendos grupos, se podría realizar ciertas campañas de fidelización dirigidas al Grupo 1 para intentar descubrir el porque de su insatisfacción e intentar aproximar su comportamiento al del grupo 2
+
+```{r}
+set.seed(123)
+#Ahora pasaremos a crear tres grupos distintos
+CA2 <-kmeans(subdata_est, centers = 3, nstart = 10)
+CA2
+```
+
+```{r}
+clusplot(subdata_est,CA2$cluster,color=T,shade=T,labels=2,cex=0.5,lines=0, main = "Cusplot 3 clústeres")
+```
+
+```{r}
+#Para ver cuanto se reduce la variabilidad utilizando 3 grupos hacemos:
+1 - CA2$tot.withinss/CA2$totss
+```
+
+```{r}
+#Análisis cluster Jerarquizado
+
+#Para realizar este agrupamiento de forma automática en R podemos usar el comando hclust. En primer lugar calcularemos las distancias entre las observaciones (estados en este caso) estandarizadas con
+D <- dist(subdata_est, method = 'euclidean')
+
+M<-as.matrix(D)[1:500,1:500]
+M[1:5,1:5] #Vemos las 5 primeras distancias
+
+heatmap(M)
+heatmap(M[1:5,1:5])
+```
+
+Como podemos ver cuando hacemos un cluster de 3 grupos, existe un grupo donde el descontento en las reseñas es mayor. Vamos a tratar de buscar la razón de este descontento por parte de los compradores.
+
+```{r}
+#Vamos a añadirle a los datos iniciales una nueva columna que sea la asignación de cada uno de los grupos y así podremos ver con mayor facilidad que compradores pertenecen a cada grupo.
+datos$Grupo <- CA2$cluster
+datos
+```
+
+```{r}
+clientes_descontentos <- datos[datos$Grupo == 2,]
+clientes_descontentos
+```
+
+```{r}
+#Vamos a examinar como es la media de las opiniones de los clientes pertenecientes al grupo 1
+boxplot(clientes_descontentos$Review.Rating)
+mean(clientes_descontentos$Review.Rating)
+#Como vemos, la media de las opiniones del grupo 1 se encuentra en 3.525, 0.23 menos que la media total de todos los clientes.
+```
+
+```{r}
+table(clientes_descontentos$Category)
+table(clientes_descontentos$Gender)
+table(clientes_descontentos$Payment.Method)
+table(clientes_descontentos$Discount.Applied)
+table(clientes_descontentos$Frequency.of.Purchases)
+table(clientes_descontentos$Season)
+table(clientes_descontentos$Location)
+table(clientes_descontentos$Size)
+```
+
+## Regresión lineal múltiple
+
+En nuestro caso, vamos a tratar de predecir la satisfacción de un cliente (Review), en función de otras variables:
+
+-   X1 = Edad (Age). ¿Gasta más la gente mayor?
+
+-   X2 = Compras previas (PrePurc). ¿Gastan más los clientes fieles?
+
+-   X3 = PrePurc (Gasto total). ¿Una compra cara mejora la satisfacción?
+
+```{r}
+modelo_completo_RLM <- lm(Review ~ Age + PrePurc + PurAm, data = subdata)
+summary(modelo_completo_RLM)
+```
+
+Acabamos de dar con
+
+```{r}
+# Metemos todas las variables discretas principales para identificar p-valores muy bajos y ver evidencias claras
+modelo_completo <- lm(Review.Rating ~ Gender + Category + Size + Season + 
+                      Subscription.Status + Discount.Applied + Payment.Method + 
+                      Frequency.of.Purchases + Location + Color + Item.Purchased, data = datos)
+
+summary(modelo_completo)
+```
+
+## Regresión Lineal Múltiple con Gradiente Descendente
+
+```{r}
+# 1. Normalizar las variables predictoras y la objetivo (Estandarización Z)
+datos_norm <- scale(subdata[, c("Age", "PrePurc", "PurAm", "Review")])
+datos_norm <- as.data.frame(datos_norm)
+
+# Añadimos una columna de unos (1) como vimos en teoría para el término independiente (Intercepto)
+X <- cbind(1, datos_norm$Age, datos_norm$PrePurc, datos_norm$PurAm)
+y <- datos_norm$Review
+alpha <- 0.01
+num_iters <- 1000
+theta <- rep(0, ncol(X))
+
+#Función para calcular el costo (MSE)
+MSE <- function(X, y, theta) {
+  m <- length(y)
+  predictions <- X %*% theta
+  cost <- (1 / (2 * m)) * sum((predictions - y)^2)
+  return(cost)
+}
+
+#Función de descenso de gradiente
+gradient_descent <- function(X, y, theta, alpha, num_iters) {
+  m <- length(y)
+  cost_history <- numeric(num_iters)
+  
+  for (i in 1:num_iters) {
+    predictions <- X %*% theta
+    errors <- predictions - y
+    # Actualización de los coeficientes theta
+    theta <- theta - (alpha / m) * (t(X) %*% errors)
+    # Guardar el costo en cada iteración
+    cost_history[i] <- MSE(X, y, theta)
+  }
+  
+  return(list(theta = theta, cost_history = cost_history))
+}
+
+resultado <- gradient_descent(X, y, theta, alpha, num_iters)
+theta_optim <- resultado$theta
+cost_history <- resultado$cost_history
+
+cat("Coeficientes óptimos (theta):\n")
+rownames(theta_optim) <- c("Intercepto", "Edad", "Compras Previas", "Gasto")
+print(theta_optim)
+
+plot(1:num_iters, cost_history, col = "blue",
+     main = "Convergencia del Descenso de Gradiente",
+     xlab = "Número de iteraciones", ylab = "Costo (MSE)")
+```
+
+## Regresión logística
+
+```{r}
+# Objetivo: predecir la probabilidad de obtener una "Reseña Buena" (1) 
+
+# Transformamos la variable continua en binaria (1 = Buena, 0 = Mala), diremos que se trata de una variable buena si supera las 3 estrellas de puntuación
+subdata$Resena_Buena <- ifelse(subdata$Review > 3, 1, 0)
+
+# Evaluamos la influencia de la Edad, el Gasto y las Compras Previas
+modelo_logistico <- glm(Resena_Buena ~ Age + PurAm + PrePurc, 
+                        data = subdata, 
+                        family = "binomial")
+
+summary(modelo_logistico)
+
+#Odds Ratios 
+cat("ODDS RATIOS\n")
+exp(coef(modelo_logistico))
+
+# Calculamos las probabilidades predichas (de 0 a 1)
+probabilidades <- predict(modelo_logistico, type = "response")
+
+# Umbral de clasificación: si la probabilidad es > 0.5, predecimos 1 (Buena)
+predicciones_clase <- ifelse(probabilidades > 0.5, 1, 0)
+
+cat("\n--- MATRIZ DE CONFUSIÓN ---\n")
+table(Real = subdata$Resena_Buena, Prediccion = predicciones_clase)
+```
+
+```{r}
+library("aod")
+cliente_nuevo <- data.frame(
+  Age = 68,          # Cliente senior (para poner a prueba la hipótesis)
+  PurAm = 150.00,    # Gasto alto (150 USD)
+  PrePurc = 2        # solo 2 compras previas
+)
+predict(modelo_logistico, cliente_nuevo, type = "response")
+```
